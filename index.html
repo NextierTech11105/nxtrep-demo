@@ -80,6 +80,55 @@
   .card .n { font-weight: 700; font-size: 15px; letter-spacing: -.01em; }
   .card .d { font-size: 13px; color: var(--ink-dim); line-height: 1.4; }
 
+  /* ── bring-your-own-script ──────────────────────────────────────────── */
+  .upload {
+    margin-top: 14px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--surface); overflow: hidden;
+  }
+  .upload summary {
+    list-style: none; cursor: pointer; padding: 14px 17px;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .upload summary::-webkit-details-marker { display: none; }
+  .upload summary::before {
+    content: "+"; font-family: var(--mono); color: var(--ink-faint);
+    font-size: 15px; line-height: 1; width: 11px; flex: none;
+  }
+  .upload[open] summary::before { content: "\2212"; }
+  .u-title { font-weight: 600; font-size: 14.5px; }
+  .u-state {
+    margin-left: auto; font-family: var(--mono); font-size: 10px;
+    letter-spacing: .12em; text-transform: uppercase; color: var(--ink-faint);
+  }
+  .u-state.loaded { color: var(--live); }
+  .u-body { padding: 0 17px 16px; display: grid; gap: 12px; }
+  .u-hint { margin: 0; font-size: 13.5px; color: var(--ink-dim); max-width: 66ch; line-height: 1.5; }
+  #offer {
+    width: 100%; resize: vertical; font: inherit; font-size: 13.5px;
+    font-family: var(--mono); line-height: 1.5;
+    background: var(--ground); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 7px; padding: 12px 13px;
+  }
+  #offer::placeholder { color: var(--ink-faint); }
+  .u-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .file-btn {
+    font-size: 13px; font-weight: 600; cursor: pointer;
+    border: 1px solid var(--line); border-radius: 6px;
+    padding: 7px 13px; color: var(--ink-dim);
+  }
+  .file-btn:hover { color: var(--ink); border-color: var(--ink-faint); }
+  .file-btn input { display: none; }
+  .ghost {
+    font: inherit; font-size: 13px; cursor: pointer;
+    background: none; border: 1px solid transparent; color: var(--ink-faint);
+    padding: 7px 4px;
+  }
+  .ghost:hover { color: var(--ink); }
+  .u-count {
+    margin-left: auto; font-family: var(--mono); font-size: 11px;
+    color: var(--ink-faint); font-variant-numeric: tabular-nums;
+  }
+
   /* ── call panel ─────────────────────────────────────────────────────── */
   .panel {
     margin-top: 18px; border: 1px solid var(--line); border-radius: 11px;
@@ -206,6 +255,31 @@
     </button>
   </div>
 
+  <details class="upload" id="uploadBox">
+    <summary>
+      <span class="u-title">Use your own pitch and script</span>
+      <span class="u-state" id="uState">Optional</span>
+    </summary>
+    <div class="u-body">
+      <p class="u-hint">
+        Paste your script, your offer, your objection handling — whatever your reps
+        are supposed to run. The prospect gets it as an answer key and holds them to
+        it step by step, then runs a different variance every call so nobody can
+        memorise their way through.
+      </p>
+      <textarea id="offer" rows="7" placeholder="Paste your cold-call script, pitch, or methodology here…
+&#10;&#10;e.g.  1. Permission opener — never pitch before they agree to 30 seconds&#10;      2. One discovery question about THEIR last quarter&#10;      3. Value framed as a number, not a feature&#10;      4. Objection: 'we already have someone' → ...&#10;      5. Close on a specific day and time"></textarea>
+      <div class="u-row">
+        <label class="file-btn">
+          Upload a .txt or .md file
+          <input type="file" id="offerFile" accept=".txt,.md,.markdown,text/plain">
+        </label>
+        <button type="button" class="ghost" id="clearOffer">Clear</button>
+        <span class="u-count" id="offerCount">0 characters</span>
+      </div>
+    </div>
+  </details>
+
   <div class="panel">
     <div class="panel-bar">
       <div class="dot" id="dot"></div>
@@ -260,8 +334,63 @@ const el = {
   btn: document.getElementById("callBtn"),
   hint: document.getElementById("hint"),
   transcript: document.getElementById("transcript"),
-  err: document.getElementById("err")
+  err: document.getElementById("err"),
+  offer: document.getElementById("offer"),
+  offerFile: document.getElementById("offerFile"),
+  offerCount: document.getElementById("offerCount"),
+  clearOffer: document.getElementById("clearOffer"),
+  uState: document.getElementById("uState")
 };
+
+/* ── bring-your-own-script ──────────────────────────────────────────────
+   Whatever is pasted here is handed to the prospect as an answer key. A new
+   variance key is minted per call so the same script never runs the same way. */
+const MAX_OFFER = 6000;
+
+function syncOffer() {
+  const n = el.offer.value.trim().length;
+  el.offerCount.textContent = n === 0
+    ? "0 characters"
+    : `${n.toLocaleString()} characters${n > MAX_OFFER ? " — will be trimmed" : ""}`;
+  el.uState.textContent = n === 0 ? "Optional" : "Loaded";
+  el.uState.classList.toggle("loaded", n > 0);
+}
+
+el.offer.addEventListener("input", syncOffer);
+
+el.clearOffer.addEventListener("click", () => {
+  el.offer.value = "";
+  el.offerFile.value = "";
+  syncOffer();
+});
+
+el.offerFile.addEventListener("change", e => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    el.offer.value = String(r.result || "").slice(0, MAX_OFFER);
+    syncOffer();
+  };
+  r.onerror = () => fail("Couldn't read that file. Paste the text instead.");
+  r.readAsText(f);
+});
+
+function varianceSeed() {
+  const a = new Uint32Array(2);
+  (crypto || window.crypto).getRandomValues(a);
+  return `${a[0].toString(36)}-${a[1].toString(36)}`;
+}
+
+function overrides() {
+  const offer = el.offer.value.trim().slice(0, MAX_OFFER);
+  return {
+    variableValues: {
+      offerContext: offer || "none",
+      varianceSeed: varianceSeed()
+    }
+  };
+}
 
 let mode = "cold";
 let vapi = null;
@@ -354,8 +483,11 @@ async function startCall() {
         el.btn.classList.add("end");
         el.dot.classList.add("on");
         el.orb.textContent = "Live";
+        const hasScript = el.offer.value.trim().length > 0;
         el.status.innerHTML = `You're on with <b>${CALLS[mode].name}</b>. Just talk.`;
-        el.hint.textContent = "He'll interrupt you. That's the point.";
+        el.hint.textContent = hasScript
+          ? "He has your script. He'll hold you to it — and run it differently every call."
+          : "He'll interrupt you. That's the point.";
         timerId = setInterval(() => { clock++; el.timer.textContent = mmss(clock); }, 1000);
       });
 
@@ -384,7 +516,7 @@ async function startCall() {
       });
     }
 
-    await vapi.start(CALLS[mode].id);
+    await vapi.start(CALLS[mode].id, overrides());
   } catch (e) {
     console.error(e);
     fail("Couldn't start the call: " + (e?.message || e) + " — check microphone permission and try again.");
@@ -396,6 +528,8 @@ el.btn.addEventListener("click", () => {
   if (live) { vapi?.stop(); return; }
   startCall();
 });
+
+syncOffer();
 
 window.addEventListener("beforeunload", () => { try { vapi?.stop(); } catch {} });
 </script>
