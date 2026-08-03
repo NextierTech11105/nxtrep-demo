@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NXTRep — Talk to an AI prospect</title>
+<meta name="description" content="Pick a call. Press the button. Talk to an AI prospect who pushes back, loses patience, and warms up.">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+
+  :root {
+    color-scheme: dark;
+    --ground:      #0A0E0D;
+    --surface:     #111817;
+    --surface-2:   #16201E;
+    --line:        #22302D;
+    --line-soft:   #1A2523;
+    --ink:         #E9F0ED;
+    --ink-dim:     #93A8A2;
+    --ink-faint:   #5F726D;
+    --live:        #2FD37E;
+    --hot:         #FF6D5A;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    --shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 18px 50px -30px rgba(0,0,0,.9);
+  }
+
+  body {
+    background: var(--ground); color: var(--ink);
+    font-family: var(--sans); font-size: 16px; line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 780px; margin: 0 auto; padding: 0 24px 80px; }
+  :focus-visible { outline: 2px solid var(--live); outline-offset: 3px; border-radius: 4px; }
+
+  .masthead { display: flex; align-items: baseline; gap: 12px; padding: 28px 0 0; flex-wrap: wrap; }
+  .logo { font-weight: 800; font-size: 19px; letter-spacing: -.03em; }
+  .logo .x { color: var(--live); }
+  .eyebrow {
+    font-family: var(--mono); font-size: 11px; letter-spacing: .14em;
+    text-transform: uppercase; color: var(--ink-faint);
+  }
+  .masthead .eyebrow { margin-left: auto; }
+
+  /* Two questions, asked before the claim. Deliberately quieter and looser
+     than the headline so they read as someone leaning in, not as a subhead. */
+  .kicker {
+    margin: 52px 0 0;
+    font-size: clamp(17px, 2.3vw, 22px);
+    line-height: 1.35;
+    letter-spacing: -.015em;
+    color: var(--ink-dim);
+    text-wrap: balance;
+  }
+
+  h1 {
+    font-size: clamp(31px, 5.2vw, 50px); line-height: 1.02;
+    letter-spacing: -.038em; font-weight: 800; margin: 18px 0 0;
+    max-width: 19ch;
+    text-wrap: balance;
+  }
+  h1 em { font-style: normal; color: var(--live); }
+  .lede { color: var(--ink-dim); font-size: clamp(15.5px, 1.9vw, 18px); margin: 18px 0 0; max-width: 54ch; }
+
+  /* ── picker ─────────────────────────────────────────────────────────── */
+  .picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 44px 0 0; }
+  @media (max-width: 640px) { .picker { grid-template-columns: 1fr; } }
+  .card {
+    text-align: left; font: inherit; cursor: pointer;
+    border: 1px solid var(--line); border-radius: 9px;
+    background: var(--surface); color: var(--ink);
+    padding: 15px 16px; display: grid; gap: 4px;
+    transition: border-color .15s, background .15s, transform .15s;
+  }
+  .card:hover { border-color: var(--ink-faint); transform: translateY(-1px); }
+  .card.active { border-color: var(--live); background: color-mix(in srgb, var(--live) 8%, var(--surface)); }
+  .card .k { font-family: var(--mono); font-size: 10px; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-faint); }
+  .card.active .k { color: var(--live); }
+  .card .n { font-weight: 700; font-size: 15px; letter-spacing: -.01em; }
+  .card .d { font-size: 13px; color: var(--ink-dim); line-height: 1.4; }
+
+  /* ── call panel ─────────────────────────────────────────────────────── */
+  .panel {
+    margin-top: 18px; border: 1px solid var(--line); border-radius: 11px;
+    background: var(--surface); box-shadow: var(--shadow); overflow: hidden;
+  }
+  .panel-bar {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 13px 17px; border-bottom: 1px solid var(--line); background: var(--surface-2);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-faint); flex: none; }
+  .dot.on { background: var(--live); animation: pulse 2s ease-out infinite; }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--live) 55%, transparent); }
+    70% { box-shadow: 0 0 0 9px transparent; }
+    100% { box-shadow: 0 0 0 0 transparent; }
+  }
+  .bar-label { font-family: var(--mono); font-size: 12px; letter-spacing: .05em; }
+  .bar-label b { color: var(--live); font-weight: 600; }
+  .timer { margin-left: auto; font-family: var(--mono); font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ink-dim); }
+
+  .stage { padding: 34px 22px 30px; display: grid; justify-items: center; gap: 20px; }
+
+  .orb-wrap { position: relative; width: 132px; height: 132px; display: grid; place-items: center; }
+  .orb {
+    width: 88px; height: 88px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--live) 45%, transparent), transparent 62%), var(--surface-2);
+    border: 1px solid var(--line);
+    display: grid; place-items: center;
+    font-family: var(--mono); font-size: 11px; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--ink-faint);
+    transition: transform .12s ease-out;
+  }
+  .ring {
+    position: absolute; inset: 0; border-radius: 50%;
+    border: 1px solid color-mix(in srgb, var(--live) 35%, transparent);
+    opacity: 0; transform: scale(.72);
+    transition: opacity .12s, transform .12s ease-out;
+  }
+  .ring.on { opacity: 1; }
+
+  .who-speaking { font-size: 14px; color: var(--ink-dim); min-height: 22px; text-align: center; }
+  .who-speaking b { color: var(--ink); }
+
+  .btn {
+    font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+    border-radius: 999px; border: 1px solid var(--live);
+    background: var(--live); color: var(--ground);
+    padding: 13px 30px; display: inline-flex; align-items: center; gap: 9px;
+    transition: filter .15s, background .15s, border-color .15s, color .15s;
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .btn[disabled] { opacity: .5; cursor: not-allowed; }
+  .btn.end { background: var(--hot); border-color: var(--hot); color: #230704; }
+
+  .hint { font-size: 13px; color: var(--ink-faint); text-align: center; max-width: 46ch; }
+
+  /* ── transcript ─────────────────────────────────────────────────────── */
+  .live-transcript {
+    border-top: 1px solid var(--line); background: var(--surface-2);
+    padding: 16px 18px; display: none; gap: 12px;
+    flex-direction: column; max-height: 260px; overflow-y: auto;
+  }
+  .live-transcript.on { display: flex; }
+  .t-line { display: grid; gap: 4px; animation: rise .3s cubic-bezier(.2,.7,.3,1) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+  .t-who { font-family: var(--mono); font-size: 10px; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-faint); }
+  .t-line.you .t-who { color: var(--live); }
+  .t-said { font-size: 14.5px; line-height: 1.5; }
+  .t-line.them .t-said { color: var(--ink); }
+  .t-line.you .t-said { color: var(--ink-dim); }
+
+  .err {
+    margin: 14px 0 0; padding: 12px 15px; border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--hot) 45%, transparent);
+    background: color-mix(in srgb, var(--hot) 10%, transparent);
+    font-size: 14px; display: none;
+  }
+  .err.on { display: block; }
+
+  footer {
+    margin-top: 54px; padding-top: 26px; border-top: 1px solid var(--line-soft);
+    font-size: 12.5px; color: var(--ink-faint);
+    display: flex; gap: 12px; flex-wrap: wrap;
+  }
+  footer .sep { color: var(--line); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="masthead">
+    <div class="logo">N<span class="x">X</span>TREP</div>
+    <div class="eyebrow">AI Sales Practice Platform</div>
+  </div>
+
+  <p class="kicker">How sharp is your team?<br>How well do they deliver the message?</p>
+
+  <h1>NXTRep trains your team to become the <em>Navy SEALs</em> of modern-day sales.</h1>
+
+  <p class="lede">
+    We do it by mastering the art and science of communication, psychology,
+    and intentional frameworks.
+  </p>
+
+  <div class="picker" id="picker">
+    <button class="card active" data-key="cold">
+      <span class="k">Cold call</span>
+      <span class="n">Tony</span>
+      <span class="d">HVAC owner, 12 trucks. On a job site. Didn't ask to be called.</span>
+    </button>
+    <button class="card" data-key="warm">
+      <span class="k">Warm call</span>
+      <span class="n">Denise</span>
+      <span class="d">Asked for pricing 9 days ago, then went quiet. Isn't the decision maker.</span>
+    </button>
+    <button class="card" data-key="meeting">
+      <span class="k">Meeting sim</span>
+      <span class="n">Ray</span>
+      <span class="d">VP Ops. Booked 30 minutes. Already burned by a tool nobody used.</span>
+    </button>
+  </div>
+
+  <div class="panel">
+    <div class="panel-bar">
+      <div class="dot" id="dot"></div>
+      <div class="bar-label"><b id="callType">COLD CALL</b> &middot; <span id="whoLabel">Tony — HVAC owner, Islip</span></div>
+      <div class="timer" id="timer">00:00</div>
+    </div>
+
+    <div class="stage">
+      <div class="orb-wrap">
+        <div class="ring" id="ring"></div>
+        <div class="orb" id="orb">Ready</div>
+      </div>
+      <div class="who-speaking" id="status">Press the button and say hello.</div>
+      <button class="btn" id="callBtn">Start the call</button>
+      <p class="hint" id="hint">Your browser will ask for microphone access. Headphones recommended.</p>
+    </div>
+
+    <div class="live-transcript" id="transcript"></div>
+  </div>
+
+  <div class="err" id="err"></div>
+
+  <footer>
+    <span>NXTRep</span><span class="sep">/</span>
+    <span>Live AI voice — your scenarios, your methodology, your brand.</span>
+    <span class="sep">/</span>
+    <span>Calls end after 5 minutes.</span>
+  </footer>
+
+</div>
+
+<script type="module">
+import Vapi from "https://esm.sh/@vapi-ai/web@2.5.2";
+
+const PUBLIC_KEY = "720bc95e-c287-4044-80a2-56c959f6b4ac";
+
+const CALLS = {
+  cold:    { id: "0b5d8cc4-4058-4330-b168-d14ac9f2e85d",    label: "COLD CALL",  who: "Tony — HVAC owner, Islip",     name: "Tony"   },
+  warm:    { id: "fd12d421-4125-4176-8688-99d00abe5d33",    label: "WARM CALL",  who: "Denise — office manager",      name: "Denise" },
+  meeting: { id: "ef16625c-a85f-4a6f-81c8-071c3789ba0c", label: "MEETING SIM", who: "Ray — VP Operations",          name: "Ray"    }
+};
+
+const el = {
+  picker: document.getElementById("picker"),
+  dot: document.getElementById("dot"),
+  callType: document.getElementById("callType"),
+  whoLabel: document.getElementById("whoLabel"),
+  timer: document.getElementById("timer"),
+  orb: document.getElementById("orb"),
+  ring: document.getElementById("ring"),
+  status: document.getElementById("status"),
+  btn: document.getElementById("callBtn"),
+  hint: document.getElementById("hint"),
+  transcript: document.getElementById("transcript"),
+  err: document.getElementById("err")
+};
+
+let mode = "cold";
+let vapi = null;
+let live = false;
+let connecting = false;
+let clock = 0;
+let timerId = null;
+
+function fail(msg) {
+  el.err.textContent = msg;
+  el.err.classList.add("on");
+}
+function clearFail() { el.err.classList.remove("on"); el.err.textContent = ""; }
+
+function mmss(s) {
+  const m = Math.floor(s / 60), r = s % 60;
+  return `${m < 10 ? "0" : ""}${m}:${r < 10 ? "0" : ""}${r}`;
+}
+
+function setMode(next) {
+  if (live || connecting || !CALLS[next]) return;
+  mode = next;
+  el.callType.textContent = CALLS[mode].label;
+  el.whoLabel.textContent = CALLS[mode].who;
+  [...el.picker.children].forEach(c => c.classList.toggle("active", c.dataset.key === mode));
+  el.transcript.innerHTML = "";
+  el.transcript.classList.remove("on");
+}
+
+el.picker.addEventListener("click", e => {
+  const card = e.target.closest(".card");
+  if (card) setMode(card.dataset.key);
+});
+
+function addLine(who, text) {
+  const row = document.createElement("div");
+  row.className = "t-line " + (who === "you" ? "you" : "them");
+  const w = document.createElement("div");
+  w.className = "t-who";
+  w.textContent = who === "you" ? "You" : CALLS[mode].name;
+  const s = document.createElement("div");
+  s.className = "t-said";
+  s.textContent = text;
+  row.append(w, s);
+  el.transcript.append(row);
+  el.transcript.classList.add("on");
+  el.transcript.scrollTop = el.transcript.scrollHeight;
+}
+
+function idle() {
+  live = false;
+  connecting = false;
+  clearInterval(timerId); timerId = null;
+  el.dot.classList.remove("on");
+  el.ring.classList.remove("on");
+  el.orb.textContent = "Ended";
+  el.orb.style.transform = "scale(1)";
+  el.btn.textContent = "Call again";
+  el.btn.classList.remove("end");
+  el.btn.disabled = false;
+  el.status.textContent = "Call ended.";
+  el.hint.textContent = "Pick another call type above to try a different opening.";
+}
+
+async function startCall() {
+  clearFail();
+  if (!PUBLIC_KEY || PUBLIC_KEY.startsWith("__")) {
+    fail("This page has no Vapi public key configured yet.");
+    return;
+  }
+
+  connecting = true;
+  el.btn.disabled = true;
+  el.btn.textContent = "Connecting…";
+  el.orb.textContent = "Dialing";
+  el.status.textContent = "Connecting…";
+  el.transcript.innerHTML = "";
+  clock = 0;
+  el.timer.textContent = "00:00";
+
+  try {
+    if (!vapi) {
+      vapi = new Vapi(PUBLIC_KEY);
+
+      vapi.on("call-start", () => {
+        connecting = false;
+        live = true;
+        el.btn.disabled = false;
+        el.btn.textContent = "End call";
+        el.btn.classList.add("end");
+        el.dot.classList.add("on");
+        el.orb.textContent = "Live";
+        el.status.innerHTML = `You're on with <b>${CALLS[mode].name}</b>. Just talk.`;
+        el.hint.textContent = "He'll interrupt you. That's the point.";
+        timerId = setInterval(() => { clock++; el.timer.textContent = mmss(clock); }, 1000);
+      });
+
+      vapi.on("call-end", idle);
+
+      vapi.on("speech-start", () => { el.orb.textContent = CALLS[mode].name; });
+      vapi.on("speech-end",   () => { el.orb.textContent = "Live"; });
+
+      vapi.on("volume-level", v => {
+        const s = 1 + Math.min(v, 1) * 0.35;
+        el.orb.style.transform = `scale(${s})`;
+        el.ring.classList.toggle("on", v > 0.03);
+        el.ring.style.transform = `scale(${0.72 + Math.min(v, 1) * 0.5})`;
+      });
+
+      vapi.on("message", m => {
+        if (m?.type === "transcript" && m.transcriptType === "final" && m.transcript) {
+          addLine(m.role === "assistant" ? "them" : "you", m.transcript);
+        }
+      });
+
+      vapi.on("error", e => {
+        console.error(e);
+        fail("The call dropped: " + (e?.errorMsg || e?.message || "unknown error") + ". Try again.");
+        idle();
+      });
+    }
+
+    await vapi.start(CALLS[mode].id);
+  } catch (e) {
+    console.error(e);
+    fail("Couldn't start the call: " + (e?.message || e) + " — check microphone permission and try again.");
+    idle();
+  }
+}
+
+el.btn.addEventListener("click", () => {
+  if (live) { vapi?.stop(); return; }
+  startCall();
+});
+
+window.addEventListener("beforeunload", () => { try { vapi?.stop(); } catch {} });
+</script>
+</body>
+</html>
